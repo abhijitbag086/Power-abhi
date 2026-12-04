@@ -1,4 +1,3 @@
-
 const express = require("express");
 const {
   default: makeWASocket,
@@ -9,31 +8,52 @@ const {
 const app = express();
 app.use(express.json());
 
-let sock;
-let pairingCode = "";
+let sock = null;
+let authState = null;
+let starting = false;
 
 async function startBot() {
-  const { state, saveCreds } =
-    await useMultiFileAuthState("auth_info");
+  if (starting) return;
+  starting = true;
 
-  sock = makeWASocket({
-    auth: state,
-    printQRInTerminal: false
-  });
+  try {
+    const { state, saveCreds } =
+      await useMultiFileAuthState("auth_info");
 
-  sock.ev.on("creds.update", saveCreds);
+    authState = state;
 
-  sock.ev.on("connection.update", async (update) => {
-    const { connection } = update;
+    sock = makeWASocket({
+      auth: state,
+      printQRInTerminal: false
+    });
 
-    if (connection === "open") {
-      console.log("POWER AVI Connected!");
-    }
+    sock.ev.on("creds.update", saveCreds);
 
-    if (connection === "close") {
-      console.log("WhatsApp disconnected");
-    }
-  });
+    sock.ev.on("connection.update", (update) => {
+      const { connection, lastDisconnect } = update;
+
+      if (connection === "open") {
+        console.log("POWER AVI Connected!");
+      }
+
+      if (connection === "close") {
+        console.log("WhatsApp disconnected");
+        sock = null;
+        starting = false;
+
+        const code =
+          lastDisconnect?.error?.output?.statusCode;
+
+        if (code !== DisconnectReason.loggedOut) {
+          setTimeout(() => startBot(), 5000);
+        }
+      }
+    });
+
+  } catch (error) {
+    console.error(error);
+    starting = false;
+  }
 }
 
 app.get("/", (req, res) => {
@@ -42,34 +62,40 @@ app.get("/", (req, res) => {
 
 app.post("/pair", async (req, res) => {
   try {
+    if (!process.env.PAIR_TOKEN ||
+        req.headers["x-pair-token"] !== process.env.PAIR_TOKEN) {
+      return res.status(401).json({ error: "Unauthorized" });
+    }
+
     const number = String(req.body.number || "")
       .replace(/\D/g, "");
 
-    if (!number) {
-      return res.status(400).json({
-        error: "Enter WhatsApp number"
-      });
+    if (!/^\d{8,15}$/.test(number)) {
+      return res.status(400).json({ error: "Invalid number" });
     }
 
-    if (!sock || sock.authState?.creds?.registered) {
-      return res.status(400).json({
-        error: "Pairing unavailable"
-      });
+    if (!sock || !authState) {
+      return res.status(503).json({ error: "Bot not ready" });
     }
 
-    pairingCode = await sock.requestPairingCode(number);
+    if (authState.creds.registered) {
+      return res.status(400).json({ error: "Already connected" });
+    }
+
+    const pairingCode =
+      await sock.requestPairingCode(number);
 
     res.json({ pairingCode });
+
   } catch (error) {
-    res.status(500).json({
-      error: "Pairing code failed"
-    });
+    console.error(error);
+    res.status(500).json({ error: "Pairing failed" });
   }
 });
 
-startBot().catch(console.error);
-
 const PORT = process.env.PORT || 3000;
+
 app.listen(PORT, () => {
   console.log("POWER AVI running on port " + PORT);
+  startBot();
 });
