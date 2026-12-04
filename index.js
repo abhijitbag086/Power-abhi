@@ -99,3 +99,25 @@ app.listen(PORT, () => {
   console.log("POWER AVI running on port " + PORT);
   startBot();
 });
+
+ === "menu") {
+  reply = `
+╭━━━〔 👑 POWER AVI 👑 〕━━━╮
+┃
+┃  🩷 𝐖𝐄𝐋𝐂𝐎𝐌𝐄 𝐓𝐎 𝐏𝐎𝐖𝐄𝐑 𝐀𝐕𝐈
+┃
+┃  🤖 𝐁𝐎𝐓 𝐂𝐎𝐌𝐌𝐀𝐍𝐃𝐒
+┃
+┃  🩷 menu  ➜ Show Menu
+┃  ⚡ ping  ➜ Check Speed
+┃  ✅ alive ➜ Bot Status
+┃  👑 owner ➜ Owner Details
+┃
+┃  ━━━━━━━━━━━━━━━━━━━
+┃
+┃  👑 𝐎𝐖𝐍𝐄𝐑 : 𝐏𝐎𝐖𝐄𝐑 𝐀𝐕𝐈
+┃  💗 𝐓𝐇𝐀𝐍𝐊𝐒 𝐅𝐎𝐑 𝐔𝐒𝐈𝐍𝐆
+┃
+╰━━━━━━━━━━━━━━━━━━━━╯
+  `;
+}
