@@ -1,16 +1,14 @@
 
 {
-  "name": "power-avi-bot",
+  "name": "power-avi-whatsapp-bot",
   "version": "1.0.0",
-  "description": "POWER AVI WhatsApp AI Bot",
+  "description": "POWER AVI WhatsApp Bot",
   "main": "index.js",
   "scripts": {
     "start": "node index.js"
   },
   "dependencies": {
-    "@whiskeysockets/baileys": "latest",
-    "express": "latest",
-    "qrcode": "latest",
-    "dotenv": "latest"
+    "@whiskeysockets/baileys": "6.7.18",
+    "express": "^4.21.2"
   }
 }
