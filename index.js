@@ -1,123 +1,180 @@
+
 const express = require("express");
 const {
   default: makeWASocket,
   useMultiFileAuthState,
-  DisconnectReason
+  DisconnectReason,
+  Browsers
 } = require("@whiskeysockets/baileys");
 
 const app = express();
 app.use(express.json());
 
+const PORT = process.env.PORT || 8080;
+const PAIR_TOKEN = process.env.PAIR_TOKEN;
+
 let sock = null;
-let authState = null;
 let starting = false;
 
 async function startBot() {
-  if (starting) return;
+  if (starting || sock) return;
   starting = true;
 
   try {
     const { state, saveCreds } =
       await useMultiFileAuthState("auth_info");
 
-    authState = state;
-
     sock = makeWASocket({
       auth: state,
-      printQRInTerminal: false
+      printQRInTerminal: false,
+      browser: Browsers.ubuntu("Chrome")
     });
 
     sock.ev.on("creds.update", saveCreds);
 
-    sock.ev.on("connection.update", (update) => {
-      const { connection, lastDisconnect } = update;
-
+    sock.ev.on("connection.update", ({ connection, lastDisconnect }) => {
       if (connection === "open") {
-        console.log("POWER AVI Connected!");
+        console.log("POWER AVI CONNECTED!");
       }
 
       if (connection === "close") {
-        console.log("WhatsApp disconnected");
+        const code = lastDisconnect?.error?.output?.statusCode;
         sock = null;
-        starting = false;
-
-        const code =
-          lastDisconnect?.error?.output?.statusCode;
 
         if (code !== DisconnectReason.loggedOut) {
-          setTimeout(() => startBot(), 5000);
+          setTimeout(startBot, 5000);
+        } else {
+          console.log("Logged out. Pair again.");
         }
       }
     });
 
-  } catch (error) {
-    console.error(error);
+    sock.ev.on("messages.upsert", async ({ messages, type }) => {
+      if (type !== "notify") return;
+
+      for (const msg of messages) {
+        if (!msg.message || msg.key.fromMe) continue;
+
+        const jid = msg.key.remoteJid;
+        if (!jid || jid === "status@broadcast") continue;
+
+        const content = msg.message;
+        const text =
+          content.conversation ||
+          content.extendedTextMessage?.text ||
+          "";
+
+        const cmd = text.trim().toLowerCase();
+
+        try {
+          if (cmd === ".menu" || cmd === ".help") {
+            await sock.sendMessage(jid, {
+              text: `╭━━〔 ⚠️ POWER AVI 〕━━╮
+┃
+┃ 👑 Owner : POWER AVI
+┃ 🤖 WhatsApp Bot
+┃ 💗 Pink Hacker Theme
+┃
+┣━━〔 MAIN MENU 〕━━
+┃
+┃ ➠ .menu
+┃ ➠ .ping
+┃ ➠ .alive
+┃ ➠ .owner
+┃ ➠ .help
+┃
+╰━━━━━━━━━━━━━━━━━━╯`
+            }, { quoted: msg });
+          }
+
+          else if (cmd === ".ping") {
+            await sock.sendMessage(jid, {
+              text: "🏓 PONG!\n⚡ POWER AVI is Online!"
+            }, { quoted: msg });
+          }
+
+          else if (cmd === ".alive") {
+            await sock.sendMessage(jid, {
+              text: "⚠️ POWER AVI IS ALIVE!\n💗 Status: Online"
+            }, { quoted: msg });
+          }
+
+          else if (cmd === ".owner") {
+            await sock.sendMessage(jid, {
+              text: "👑 OWNER: POWER AVI"
+            }, { quoted: msg });
+          }
+
+        } catch (err) {
+          console.log("Command error:", err);
+        }
+      }
+    });
+
+  } catch (err) {
+    console.log("START ERROR:", err);
+    sock = null;
+    setTimeout(startBot, 5000);
+  } finally {
     starting = false;
   }
 }
 
 app.get("/", (req, res) => {
-  res.send("POWER AVI Backend Running!");
+  res.send("⚠️ POWER AVI Backend Running!");
 });
 
 app.post("/pair", async (req, res) => {
   try {
-    if (!process.env.PAIR_TOKEN ||
-        req.headers["x-pair-token"] !== process.env.PAIR_TOKEN) {
-      return res.status(401).json({ error: "Unauthorized" });
+    if (!PAIR_TOKEN ||
+        req.headers["x-pair-token"] !== PAIR_TOKEN) {
+      return res.status(401).json({
+        error: "Unauthorized"
+      });
     }
 
     const number = String(req.body.number || "")
       .replace(/\D/g, "");
 
-    if (!/^\d{8,15}$/.test(number)) {
-      return res.status(400).json({ error: "Invalid number" });
+    if (number.length < 10 || number.length > 15) {
+      return res.status(400).json({
+        error: "Invalid number"
+      });
     }
 
-    if (!sock || !authState) {
-      return res.status(503).json({ error: "Bot not ready" });
+    if (!sock && !starting) {
+      await startBot();
     }
 
-    if (authState.creds.registered) {
-      return res.status(400).json({ error: "Already connected" });
+    let attempts = 0;
+    while (!sock && attempts < 20) {
+      await new Promise(resolve => setTimeout(resolve, 500));
+      attempts++;
     }
 
-    const pairingCode =
-      await sock.requestPairingCode(number);
+    if (!sock || sock.user) {
+      return res.status(503).json({
+        error: "Bot unavailable or already connected"
+      });
+    }
 
-    res.json({ pairingCode });
+    const code = await sock.requestPairingCode(number);
 
-  } catch (error) {
-    console.error(error);
-    res.status(500).json({ error: "Pairing failed" });
+    res.json({
+      success: true,
+      code,
+      message: "POWER AVI Pairing Code Generated"
+    });
+
+  } catch (err) {
+    console.log("PAIR ERROR:", err);
+    res.status(500).json({
+      error: "Pairing failed"
+    });
   }
 });
-
-const PORT = process.env.PORT || 3000;
 
 app.listen(PORT, () => {
   console.log("POWER AVI running on port " + PORT);
   startBot();
 });
-
- === "menu") {
-  reply = `
-╭━━━〔 👑 POWER AVI 👑 〕━━━╮
-┃
-┃  🩷 𝐖𝐄𝐋𝐂𝐎𝐌𝐄 𝐓𝐎 𝐏𝐎𝐖𝐄𝐑 𝐀𝐕𝐈
-┃
-┃  🤖 𝐁𝐎𝐓 𝐂𝐎𝐌𝐌𝐀𝐍𝐃𝐒
-┃
-┃  🩷 menu  ➜ Show Menu
-┃  ⚡ ping  ➜ Check Speed
-┃  ✅ alive ➜ Bot Status
-┃  👑 owner ➜ Owner Details
-┃
-┃  ━━━━━━━━━━━━━━━━━━━
-┃
-┃  👑 𝐎𝐖𝐍𝐄𝐑 : 𝐏𝐎𝐖𝐄𝐑 𝐀𝐕𝐈
-┃  💗 𝐓𝐇𝐀𝐍𝐊𝐒 𝐅𝐎𝐑 𝐔𝐒𝐈𝐍𝐆
-┃
-╰━━━━━━━━━━━━━━━━━━━━╯
-  `;
-}
